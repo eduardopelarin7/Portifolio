@@ -1,0 +1,55 @@
+### Configuração local e segredos ###
+# Nunca versionar variáveis locais ou segredos. Use .env.example como modelo.
+.env
+.env.*
+!.env.example
+*.local
+
+### Frontend Node.js (React + Vite / Next.js / Astro) ###
+node_modules/
+dist/
+dist-ssr/
+.next/
+out/
+.astro/
+build/
+.turbo/
+.vercel/
+.cache/
+*.tsbuildinfo
+
+### Testes e cobertura ###
+coverage/
+playwright-report/
+test-results/
+
+### Logs ###
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+### Certificados e chaves ###
+*.pfx
+*.p12
+*.pem
+*.key
+*.cer
+*.crt
+
+### Editores, SO e IA local ###
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.claude/settings.local.json
+.history/
+*.sw?
+.DS_Store
+Thumbs.db
+desktop.ini
+
+### Scripts auxiliares (.github/scripts) ###
+__pycache__/
+*.py[cod]
