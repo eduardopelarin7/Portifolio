@@ -1,0 +1,21 @@
+# Padronização de finais de linha para desenvolvimento no Windows e execução no CI (Linux)
+* text=auto eol=lf
+
+# Scripts Windows exigem CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.psm1 text eol=crlf
+
+# Arquivos binários e mídia
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.avif binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
