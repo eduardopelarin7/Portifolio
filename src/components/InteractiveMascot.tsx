@@ -1,9 +1,11 @@
 import { motion, useReducedMotion } from 'motion/react';
 import type { RefObject } from 'react';
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   COFFEE_NEAR_DIALOGUE,
+  MOBILE_AVATAR_PHRASES,
+  MOBILE_BUBBLE_DURATION_MS,
   type CompanionDialogue,
 } from '../data/companionDialogues';
 
@@ -24,6 +26,7 @@ interface InteractiveMascotProps {
   isCoffeeNear: boolean;
   dragPoint: { x: number; y: number } | null;
   dropZoneRef: RefObject<HTMLDivElement | null>;
+  compactMode?: boolean;
 }
 
 export function InteractiveMascot({
@@ -35,10 +38,65 @@ export function InteractiveMascot({
   isCoffeeNear,
   dragPoint,
   dropZoneRef,
+  compactMode = false,
 }: InteractiveMascotProps) {
   const shouldReduceMotion = useReducedMotion();
 
   const [isAvatarHovered, setIsAvatarHovered] = useState(false);
+  const [mobilePhrase, setMobilePhrase] = useState<string | null>(null);
+  const [isBubbleClosing, setIsBubbleClosing] = useState(false);
+
+  const lastMobilePhraseIndexRef = useRef<number>(-1);
+  const mobileBubbleTimerRef = useRef<number | null>(null);
+  const mobileBubbleExitTimerRef = useRef<number | null>(null);
+
+  const clearMobileBubbleTimers = useCallback(() => {
+    if (mobileBubbleTimerRef.current !== null) {
+      window.clearTimeout(mobileBubbleTimerRef.current);
+      mobileBubbleTimerRef.current = null;
+    }
+    if (mobileBubbleExitTimerRef.current !== null) {
+      window.clearTimeout(mobileBubbleExitTimerRef.current);
+      mobileBubbleExitTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!compactMode) {
+      clearMobileBubbleTimers();
+    }
+    return () => {
+      clearMobileBubbleTimers();
+    };
+  }, [compactMode, clearMobileBubbleTimers]);
+
+  const handleMobileAvatarClick = useCallback(() => {
+    clearMobileBubbleTimers();
+
+    const total = MOBILE_AVATAR_PHRASES.length;
+    let nextIndex = 0;
+
+    if (total > 1) {
+      const prevIndex = lastMobilePhraseIndexRef.current;
+      const randomOffset = Math.floor(Math.random() * (prevIndex >= 0 ? total - 1 : total));
+      nextIndex = prevIndex >= 0 && randomOffset >= prevIndex ? randomOffset + 1 : randomOffset;
+    }
+
+    lastMobilePhraseIndexRef.current = nextIndex;
+    setIsBubbleClosing(false);
+    setMobilePhrase(MOBILE_AVATAR_PHRASES[nextIndex]);
+
+    mobileBubbleTimerRef.current = window.setTimeout(() => {
+      mobileBubbleTimerRef.current = null;
+      setIsBubbleClosing(true);
+
+      mobileBubbleExitTimerRef.current = window.setTimeout(() => {
+        mobileBubbleExitTimerRef.current = null;
+        setMobilePhrase(null);
+        setIsBubbleClosing(false);
+      }, 180);
+    }, MOBILE_BUBBLE_DURATION_MS);
+  }, [clearMobileBubbleTimers]);
 
   const armState: ArmState =
     avatarState === 'receiving_coffee'
@@ -56,10 +114,61 @@ export function InteractiveMascot({
       ? COFFEE_NEAR_DIALOGUE
       : dialogue;
 
+  if (compactMode) {
+    return (
+      <aside
+        aria-label="Mascote interativo do portfólio"
+        data-testid="interactive-mascot"
+        data-compact-mode="true"
+        className="mascot-mobile-container"
+      >
+        <div
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          className="mascot-mobile-bubble-region"
+        >
+          {mobilePhrase !== null && (
+            <div
+              data-testid="mobile-speech-bubble"
+              className={`mascot-mobile-bubble${
+                isBubbleClosing ? ' mascot-mobile-bubble--closing' : ''
+              }`}
+            >
+              {mobilePhrase}
+            </div>
+          )}
+        </div>
+
+        <button
+          type="button"
+          data-testid="mobile-avatar-trigger"
+          aria-label="Interagir com o avatar de Luis Eduardo Pelarin"
+          onClick={handleMobileAvatarClick}
+          className="mascot-mobile-trigger"
+        >
+          <CharacterAvatar
+            expression={displayedDialogue.expression}
+            avatarState={avatarState}
+            armState={armState}
+            hasCoffee={hasCoffee}
+            isBlushing={isBlushing}
+            targetPoint={null}
+            isHovered={false}
+            compactMode={true}
+            theme={theme}
+            className="mascot-mobile-avatar"
+          />
+        </button>
+      </aside>
+    );
+  }
+
   return (
     <aside
       aria-label="Mascote interativo do portfólio"
       data-testid="interactive-mascot"
+      data-compact-mode="false"
       className="pointer-events-none fixed inset-y-0 left-0 z-0 flex items-end"
     >
       <CharacterAvatar

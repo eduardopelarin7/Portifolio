@@ -12,10 +12,12 @@ import { EMAIL_COPIED_REACTION } from './data/companionDialogues';
 import { portfolioData } from './data/portfolio';
 import { useActiveSection } from './hooks/useActiveSection';
 import { useAvatarStateMachine } from './hooks/useAvatarStateMachine';
+import { useCompactAvatarMode } from './hooks/useCompactAvatarMode';
 import { useTheme } from './hooks/useTheme';
 
 export function App() {
   const { theme } = useTheme();
+  const isCompactAvatar = useCompactAvatarMode();
   const [emailCopied, setEmailCopied] = useState(false);
   const [dragState, setDragState] = useState<{
     point: { x: number; y: number } | null;
@@ -34,17 +36,21 @@ export function App() {
     notifySectionChange,
     triggerReaction,
     deliverCoffee,
-  } = useAvatarStateMachine();
+  } = useAvatarStateMachine({ autoLoopCoffee: isCompactAvatar });
 
   const { activeSection, scrollProgress } = useActiveSection(notifySectionChange);
 
   useEffect(() => {
+    if (isCompactAvatar) {
+      return undefined;
+    }
+
     const handleScroll = () => {
       notifyScroll();
     };
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
-  }, [notifyScroll]);
+  }, [isCompactAvatar, notifyScroll]);
 
   useEffect(() => {
     return () => {
@@ -80,40 +86,46 @@ export function App() {
 
   return (
     <div className="relative min-h-screen text-[var(--text-primary)]">
-      {/* Camada Background Fixa (z-0): Avatar full-height à esquerda + Copo de café solto à direita */}
+      {/* Camada Background Fixa (z-0): Avatar full-height à esquerda + Copo de café solto à direita (Desktop) */}
       <div
         data-testid="background-stage"
         className="fixed inset-0 z-0 overflow-hidden bg-[var(--bg-primary)]"
       >
-        {/* Avatar interativo no background preenchendo verticalmente 100% do monitor */}
-        <InteractiveMascot
-          theme={theme}
-          avatarState={avatarState}
-          hasCoffee={hasCoffee}
-          isBlushing={isBlushing}
-          dialogue={dialogue}
-          isCoffeeNear={dragState.isNear}
-          dragPoint={dragState.point}
-          dropZoneRef={dropZoneRef}
-        />
+        {!isCompactAvatar && (
+          <>
+            {/* Avatar interativo no background preenchendo verticalmente 100% do monitor */}
+            <InteractiveMascot
+              theme={theme}
+              avatarState={avatarState}
+              hasCoffee={hasCoffee}
+              isBlushing={isBlushing}
+              dialogue={dialogue}
+              isCoffeeNear={dragState.isNear}
+              dragPoint={dragState.point}
+              dropZoneRef={dropZoneRef}
+            />
 
-        {/* Mesa no canto direito do background */}
-        <img
-          src={`${import.meta.env.BASE_URL}MesaBackground.png`}
-          alt=""
-          aria-hidden="true"
-          data-testid="desk-background"
-          className="pointer-events-none fixed right-0 bottom-0 z-0 block h-[100dvh] w-auto max-w-none select-none opacity-35 transition-opacity duration-300 sm:opacity-50 lg:opacity-70 dark:opacity-55 sm:dark:opacity-75 lg:dark:opacity-90"
-        />
+            {/* Mesa no canto direito do background */}
+            <img
+              src={`${import.meta.env.BASE_URL}MesaBackground.png`}
+              alt=""
+              aria-hidden="true"
+              data-testid="desk-background"
+              className="desktop-stage-only pointer-events-none fixed right-0 bottom-0 z-0 block h-[100dvh] w-auto max-w-none select-none opacity-35 transition-opacity duration-300 sm:opacity-50 lg:opacity-70 dark:opacity-55 sm:dark:opacity-75 lg:dark:opacity-90"
+            />
 
-        {/* Copo de café interativo sobre a mesa no canto direito para arrastar até o avatar */}
-        <DraggableCoffeeCup
-          visible={showDraggableCup}
-          dropZoneRef={dropZoneRef}
-          isNearAvatar={dragState.isNear}
-          onDragUpdate={handleDragUpdate}
-          onDeliverCoffee={deliverCoffee}
-        />
+            {/* Copo de café interativo sobre a mesa no canto direito para arrastar até o avatar */}
+            <div className="desktop-stage-only">
+              <DraggableCoffeeCup
+                visible={showDraggableCup}
+                dropZoneRef={dropZoneRef}
+                isNearAvatar={dragState.isNear}
+                onDragUpdate={handleDragUpdate}
+                onDeliverCoffee={deliverCoffee}
+              />
+            </div>
+          </>
+        )}
 
         {/* Véu central sutil para preservar legibilidade da tipografia no centro da tela */}
         <div
@@ -162,6 +174,21 @@ export function App() {
 
         <Footer name={portfolioData.profile.name} colophon={portfolioData.colophon} />
       </div>
+
+      {/* Avatar compacto flutuante sobreposto no canto inferior esquerdo (Mobile e PWA) */}
+      {isCompactAvatar && (
+        <InteractiveMascot
+          compactMode
+          theme={theme}
+          avatarState={avatarState}
+          hasCoffee={hasCoffee}
+          isBlushing={isBlushing}
+          dialogue={dialogue}
+          isCoffeeNear={false}
+          dragPoint={null}
+          dropZoneRef={dropZoneRef}
+        />
+      )}
     </div>
   );
 }
