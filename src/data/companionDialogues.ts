@@ -195,3 +195,16 @@ export const EMAIL_COPIED_REACTION: CompanionDialogue = {
   expression: 'excited',
   wave: true,
 };
+
+// Tempo de exibição do balão no modo mobile/PWA (em milissegundos)
+export const MOBILE_BUBBLE_DURATION_MS = 3800;
+
+// Frases exibidas aleatoriamente ao tocar no avatar no modo mobile/PWA
+export const MOBILE_AVATAR_PHRASES: readonly string[] = [
+  'Quer trocar ideia? Os contatos tão no fim.',
+  'Calma, só vou terminar esse gole.',
+  'Café não resolve bug, mas ajuda a achar.',
+  'Se o ERP não caiu hoje, já valeu.',
+  'Se o build passou de primeira, desconfie.',
+  'Tá bom, esse botão funciona mesmo.',
+];

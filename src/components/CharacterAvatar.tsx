@@ -25,6 +25,7 @@ interface CharacterAvatarProps {
   isHovered?: boolean;
   isWaving?: boolean;
   theme?: Theme;
+  compactMode?: boolean;
   ariaLabel?: string;
   className?: string;
 }
@@ -100,6 +101,7 @@ export function CharacterAvatar({
   isBlushing = false,
   targetPoint = null,
   isHovered = false,
+  compactMode = false,
   ariaLabel,
   className = 'h-24 w-24',
 }: CharacterAvatarProps) {
@@ -122,7 +124,7 @@ export function CharacterAvatar({
   const rightLensClipId = `lens-right-${rawId}`;
 
   const { lookOffset: activeLook } = usePointerLook(svgRef, {
-    disabled: Boolean(shouldReduceMotion),
+    disabled: Boolean(shouldReduceMotion || compactMode),
     maxX: 8,
     maxY: 6,
     targetPoint,

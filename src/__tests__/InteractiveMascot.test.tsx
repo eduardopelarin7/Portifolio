@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
+import { MOBILE_AVATAR_PHRASES, MOBILE_BUBBLE_DURATION_MS } from '../data/companionDialogues';
 
 describe('Avatar Interativo à Esquerda e Copo de Café à Direita', () => {
   afterEach(() => {
@@ -191,5 +192,147 @@ describe('Avatar Interativo à Esquerda e Copo de Café à Direita', () => {
       'receiving_coffee',
     );
     expect(screen.getByTestId('avatar-held-coffee')).toBeInTheDocument();
+  });
+
+  it('ativa modo compacto fixo em loop contínuo de café no mobile (<= 768px) sem cena desktop', async () => {
+    vi.useFakeTimers();
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === '(max-width: 768px)',
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    try {
+      render(<App />);
+
+      const backgroundStage = screen.getByTestId('background-stage');
+      const mascotAside = screen.getByTestId('interactive-mascot');
+
+      expect(mascotAside).toHaveAttribute('data-compact-mode', 'true');
+      expect(mascotAside.className).toContain('mascot-mobile-container');
+      expect(within(backgroundStage).queryByTestId('interactive-mascot')).toBeNull();
+
+      expect(screen.queryByTestId('desk-background')).toBeNull();
+      expect(screen.queryByTestId('coffee-station')).toBeNull();
+      expect(screen.queryByTestId('avatar-drop-zone')).toBeNull();
+
+      const avatar = screen.getByTestId('character-avatar');
+      expect(avatar.getAttribute('class')).toContain('mascot-mobile-avatar');
+      expect(avatar).toHaveAttribute('data-holding-coffee', 'true');
+      expect(avatar).toHaveAttribute('data-avatar-state', 'drinking_coffee');
+      expect(screen.getByTestId('avatar-held-coffee')).toBeInTheDocument();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1350);
+      });
+      expect(avatar).toHaveAttribute('data-avatar-state', 'savoring_coffee');
+      expect(screen.getByTestId('avatar-coffee-blush')).toBeInTheDocument();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1450);
+      });
+      expect(avatar).toHaveAttribute('data-avatar-state', 'holding_coffee');
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2050);
+      });
+      expect(avatar).toHaveAttribute('data-avatar-state', 'drinking_coffee');
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
+
+  it('ativa modo compacto em loop contínuo também no modo aplicativo (display-mode: standalone)', () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === '(display-mode: standalone)',
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    try {
+      render(<App />);
+
+      const mascotAside = screen.getByTestId('interactive-mascot');
+      expect(mascotAside).toHaveAttribute('data-compact-mode', 'true');
+      expect(screen.queryByTestId('desk-background')).toBeNull();
+      expect(screen.queryByTestId('coffee-station')).toBeNull();
+      expect(screen.getByTestId('character-avatar')).toHaveAttribute('data-holding-coffee', 'true');
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
+
+  it('exibe balão de fala aleatório ao tocar no avatar no modo mobile/PWA, sem repetir seguida e reiniciando timer', async () => {
+    vi.useFakeTimers();
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === '(max-width: 768px)',
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    try {
+      render(<App />);
+
+      expect(screen.queryByTestId('mobile-speech-bubble')).toBeNull();
+
+      const trigger = screen.getByTestId('mobile-avatar-trigger');
+      const liveRegion = trigger.previousElementSibling;
+      expect(liveRegion).toHaveAttribute('role', 'status');
+      expect(liveRegion).toHaveAttribute('aria-live', 'polite');
+
+      let previousText: string | null = null;
+      for (let i = 0; i < 15; i += 1) {
+        fireEvent.click(trigger);
+        const bubble = screen.getByTestId('mobile-speech-bubble');
+        const currentText = bubble.textContent ?? '';
+        expect(MOBILE_AVATAR_PHRASES).toContain(currentText);
+        if (previousText !== null) {
+          expect(currentText).not.toBe(previousText);
+        }
+        previousText = currentText;
+      }
+
+      // Avança parcialmente o timer e clica novamente para garantir reinício do temporizador
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2500);
+      });
+      expect(screen.getByTestId('mobile-speech-bubble')).toBeInTheDocument();
+
+      fireEvent.click(trigger);
+      const restartedBubble = screen.getByTestId('mobile-speech-bubble');
+      expect(restartedBubble.textContent).not.toBe(previousText);
+
+      // +2500ms após o último clique (5000ms desde o penúltimo): ainda deve permanecer aberto
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2500);
+      });
+      expect(screen.getByTestId('mobile-speech-bubble')).toBeInTheDocument();
+
+      // Completa MOBILE_BUBBLE_DURATION_MS + tempo da animação de saída (180 ms)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOBILE_BUBBLE_DURATION_MS - 2500 + 200);
+      });
+      expect(screen.queryByTestId('mobile-speech-bubble')).toBeNull();
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
   });
 });

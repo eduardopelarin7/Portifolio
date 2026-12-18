@@ -28,6 +28,14 @@ const DRINK_ANIMATION_MS = 1200;
 const SAVOR_ANIMATION_MS = 700;
 const BLUSH_DURATION_MS = 3000;
 
+const LOOP_DRINK_MS = 1300;
+const LOOP_SAVOR_MS = 1400;
+const LOOP_HOLD_MS = 2000;
+
+interface AvatarStateMachineOptions {
+  autoLoopCoffee?: boolean;
+}
+
 const TALK_DURATION_MS = 2200;
 const REACT_DURATION_MS = 1500;
 const OBSERVE_DURATION_MS = 1200;
@@ -44,9 +52,13 @@ function isCoffeeSequenceActive(state: AvatarState): boolean {
   );
 }
 
-export function useAvatarStateMachine() {
-  const [state, setState] = useState<AvatarState>('idle');
-  const [hasCoffee, setHasCoffee] = useState(false);
+export function useAvatarStateMachine(options: AvatarStateMachineOptions = {}) {
+  const { autoLoopCoffee = false } = options;
+
+  const [state, setState] = useState<AvatarState>(() =>
+    autoLoopCoffee ? 'drinking_coffee' : 'idle',
+  );
+  const [hasCoffee, setHasCoffee] = useState(() => autoLoopCoffee);
   const [isBlushing, setIsBlushing] = useState(false);
 
   const [dialogue, setDialogue] = useState<CompanionDialogue>(
@@ -60,8 +72,9 @@ export function useAvatarStateMachine() {
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true,
   );
 
-  const stateRef = useRef<AvatarState>('idle');
-  const hasCoffeeRef = useRef(false);
+  const stateRef = useRef<AvatarState>(autoLoopCoffee ? 'drinking_coffee' : 'idle');
+  const hasCoffeeRef = useRef(autoLoopCoffee);
+  const autoLoopRef = useRef(autoLoopCoffee);
 
   const lastManualTimeRef = useRef(0);
   const lastDialogueIdRef = useRef<string>(
@@ -79,6 +92,7 @@ export function useAvatarStateMachine() {
   const bubbleCollapseTimerRef = useRef<number | null>(null);
   const receiveTimerRef = useRef<number | null>(null);
   const blushTimerRef = useRef<number | null>(null);
+  const loopTimerRef = useRef<number | null>(null);
 
   const setAvatarState = useCallback((nextState: AvatarState) => {
     stateRef.current = nextState;
@@ -123,6 +137,67 @@ export function useAvatarStateMachine() {
   );
 
   useEffect(() => {
+    autoLoopRef.current = autoLoopCoffee;
+    clearTimer(loopTimerRef);
+
+    if (!autoLoopCoffee) {
+      hasCoffeeRef.current = false;
+      loopTimerRef.current = window.setTimeout(() => {
+        setHasCoffee(false);
+        setIsBlushing(false);
+        setAvatarState('idle');
+      }, 0);
+      return () => {
+        clearTimer(loopTimerRef);
+      };
+    }
+
+    clearTimer(transitionTimerRef);
+    clearTimer(observeTimerRef);
+    clearTimer(sectionDebounceRef);
+    clearTimer(receiveTimerRef);
+    clearTimer(blushTimerRef);
+
+    let cancelled = false;
+    hasCoffeeRef.current = true;
+
+    const runCycle = () => {
+      if (cancelled) {
+        return;
+      }
+
+      setHasCoffee(true);
+      setIsBlushing(false);
+      setAvatarState('drinking_coffee');
+
+      loopTimerRef.current = window.setTimeout(() => {
+        if (cancelled) {
+          return;
+        }
+        setAvatarState('savoring_coffee');
+        setIsBlushing(true);
+
+        loopTimerRef.current = window.setTimeout(() => {
+          if (cancelled) {
+            return;
+          }
+          setAvatarState('holding_coffee');
+          setIsBlushing(false);
+
+          loopTimerRef.current = window.setTimeout(runCycle, LOOP_HOLD_MS);
+        }, LOOP_SAVOR_MS);
+      }, LOOP_DRINK_MS);
+    };
+
+    loopTimerRef.current = window.setTimeout(runCycle, 0);
+
+    return () => {
+      cancelled = true;
+      clearTimer(loopTimerRef);
+    };
+  }, [autoLoopCoffee, clearTimer, setAvatarState]);
+
+  useEffect(() => {
     scheduleAutoCollapse();
 
     return () => {
@@ -132,6 +207,7 @@ export function useAvatarStateMachine() {
       clearTimer(bubbleCollapseTimerRef);
       clearTimer(receiveTimerRef);
       clearTimer(blushTimerRef);
+      clearTimer(loopTimerRef);
     };
   }, [clearTimer, scheduleAutoCollapse]);
 
@@ -162,6 +238,7 @@ export function useAvatarStateMachine() {
 
   const notifyScroll = useCallback(() => {
     if (
+      autoLoopRef.current ||
       isCoffeeSequenceActive(stateRef.current) ||
       stateRef.current === 'talking' ||
       stateRef.current === 'reacting'
@@ -185,7 +262,7 @@ export function useAvatarStateMachine() {
       clearTimer(sectionDebounceRef);
 
       sectionDebounceRef.current = window.setTimeout(() => {
-        if (isCoffeeSequenceActive(stateRef.current)) {
+        if (autoLoopRef.current || isCoffeeSequenceActive(stateRef.current)) {
           return;
         }
 
@@ -216,7 +293,7 @@ export function useAvatarStateMachine() {
 
   const triggerReaction = useCallback(
     (reactionDialogue: CompanionDialogue) => {
-      if (isCoffeeSequenceActive(stateRef.current)) {
+      if (autoLoopRef.current || isCoffeeSequenceActive(stateRef.current)) {
         return;
       }
 
@@ -338,8 +415,12 @@ export function useAvatarStateMachine() {
 
   // Dicas espontâneas sem interromper a sequência do café.
   useEffect(() => {
+    if (autoLoopCoffee) {
+      return undefined;
+    }
+
     const interval = window.setInterval(() => {
-      if (isCoffeeSequenceActive(stateRef.current)) {
+      if (autoLoopRef.current || isCoffeeSequenceActive(stateRef.current)) {
         return;
       }
 
@@ -363,7 +444,7 @@ export function useAvatarStateMachine() {
     }, SPONTANEOUS_INTERVAL_MS);
 
     return () => window.clearInterval(interval);
-  }, [showDialogue]);
+  }, [autoLoopCoffee, showDialogue]);
 
   return {
     state,
